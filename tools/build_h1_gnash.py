@@ -231,6 +231,9 @@ def main():
         if path.is_file() and path.suffix in (".h", ".hpp", ".inc", ".inl")
     }
     headers["player/save_archive.h"] = digest(ROOT / "player/save_archive.h")
+    # A submodule update can change inline firmware calls without changing
+    # the translation unit that uses them.
+    headers["sdk"] = h1.run(["git", "-C", h1.SDK, "rev-parse", "HEAD"]).strip()
     common = hashlib.sha256(json.dumps([PINS, headers], sort_keys=True).encode()).hexdigest()
     compiler = h1.TC / "mipsel-none-elf-g++.exe"
     units = args.unit or selected_units(source, agg) + [

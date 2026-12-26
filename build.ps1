@@ -16,7 +16,7 @@ try {
     }
     & $Python tools/h1_platform.py
     & $Python tools/build_h1_gnash.py --optimize-avm1 --jobs 6
-    & $Python tools/link_h1_gnash_diagnostic.py --trace-heap-failure --reuse-aligned-heap-gaps --output build/player
+    & $Python tools/link_h1_gnash_diagnostic.py --trace-heap-failure --reuse-aligned-heap-gaps --reserve-bda-heap --output build/player
     & $Python tools/package_flash.py
 } finally {
     Pop-Location

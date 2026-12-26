@@ -1,4 +1,4 @@
-/* Single-threaded browser heap. Reserve once, then reuse/coalesce with TLSF. */
+/* Single-threaded Flash heap. Reserve once, then reuse/coalesce with TLSF. */
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -24,6 +24,12 @@ static void *backing;
 static int attempted;
 static struct {void *raw;pool_t pool;size_t size;} extra[16];
 #define HEAP_RESERVE_MAX (43u*512*1024)
+
+size_t h1ns_sdk_heap_limit(void)
+{
+    return HEAP_RESERVE_MAX;
+}
+
 static size_t storage_size(size_t n)
 {
     /* Make the complete TLSF block stride a multiple of eight, including

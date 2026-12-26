@@ -12,7 +12,8 @@ FLASH 是面向 H1 / Y100 V1.41 的独立本地 SWF 播放器。V200 基线将 G
 - 字库放在 `A:/应用/数据/FLASH/FONT.BIN`。
 - 运行日志和最后一次退出状态写入 `A:/FLASH/`。
 - 从桌面打开 FLASH，选择本地 SWF。文件选择器默认打开 `A:/飞天动漫/`。
-- 机身方向键、空格和回车可用于游戏。机身返回键可退出播放器。若 SWF 使用 SharedObject，存档与 SWF 同目录，扩展名为 `.sav`。
+- 机身方向键、空格和回车可用于游戏。若 SWF 使用 SharedObject，存档与 SWF 同目录，扩展名为 `.sav`。
+- 播放时按下退出键会暂停游戏和声音。松开后，H1 系统会询问「退出游戏吗？」。默认选中右边的「否」，按确认或再按一次退出键即可继续。要退出，按方向左选中「是」再确认。也可以直接点屏幕上的选项。文件选择器仍可直接取消。
 
 ## 从源码构建
 
@@ -29,4 +30,4 @@ pwsh -File build.ps1
 
 ## 来源
 
-引擎主要来自 [GNU Gnash](https://www.gnu.org/software/gnash/)，绘图使用 AGG，BDA 接口来自 [H1 BDA SDK](https://github.com/MrDefinition1999/bbk-h1-bda-sdk)。应用源代码受 GPL-3.0-or-later 约束，第三方组件各自保留许可。 [来源与许可](NOTICE.md)
+引擎主要来自 [GNU Gnash](https://www.gnu.org/software/gnash/)，绘图使用 AGG，BDA 接口来自 [H1 BDA SDK](https://github.com/HelloClyde/bbk-h1-bda-sdk)。应用源代码受 GPL-3.0-or-later 约束，第三方组件各自保留许可。 [来源与许可](NOTICE.md)

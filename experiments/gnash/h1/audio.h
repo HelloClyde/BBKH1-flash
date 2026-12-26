@@ -11,6 +11,8 @@ class Audio;
 std::shared_ptr<Audio> installAudio(RunResources& resources);
 void prepareStartupAudio(Audio& audio);
 void pumpAudio(Audio& audio);
+void pauseAudio();
+void resumeAudio();
 void serviceAudioDuringWork();
 
 constexpr unsigned mp3InputWindow = 4096;

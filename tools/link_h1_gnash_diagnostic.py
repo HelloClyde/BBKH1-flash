@@ -26,7 +26,8 @@ def add_bda_heap_reserve(source):
         source = source.replace(before, after, 1)
 
     replace_checked("static size_t storage_size(size_t n)", """// This belongs to the linked 10 MiB BDA window, independently of the SDK heap.
-static _Alignas(64) unsigned char bda_heap_storage[5u * 512 * 1024];
+static _Alignas(64) unsigned char bda_heap_storage[5u * 512 * 1024]
+    __attribute__((section(".flash_workspace.reserve")));
 static pool_t bda_heap_pool;
 // Capacity, activating request, live bytes at activation, and successful retry.
 volatile uint32_t gnash_bda_heap_reserve[4];
@@ -281,7 +282,7 @@ void *__wrap__Znaj(size_t n)
     direct.append(jpeg_master_object)
     mxu = ROOT / "player/raster_mxu.S"
     for source in (ROOT / "player/native_bda_entry.S", ROOT / "player/native_bda.c", runtime,
-                   PORT / "platform.c", mxu):
+                   PORT / "platform.c", mxu, ROOT / "player/lcd_span.S"):
         obj = out / (source.stem + ".o")
         h1.run([cc, *h1.FLAGS, *includes, "-c", source, "-o", obj])
         direct.append(obj)
@@ -336,6 +337,7 @@ void *__wrap__Znaj(size_t n)
                   libmad_source_sha256=MAD_SHA256,
                   archive_sha256=digest(archive), units_sha256=digest(OUT / "build.json"),
                   reuse_aligned_heap_gaps=args.reuse_aligned_heap_gaps,
+                  reserve_bda_heap=args.reserve_bda_heap,
                   command=[str(part) for part in command], validation=validation)
     (out / "build.json").write_text(json.dumps(record, indent=2) + "\n")
     print(bda, size, "bytes", record["bda_sha256"])

@@ -77,6 +77,39 @@ extern "C" int flash_pcm_open(){
     flash_pcm_status[0]=1;return 1;
 }
 extern "C" unsigned flash_pcm_writable(){if(!active)return 0;retire();return (RING_SAMPLES-queued);}
+// The firmware restarts a submitted descriptor at offset zero. Keep exactly
+// the unplayed tail in order, without counting the samples a second time.
+extern "C" void flash_pcm_pause(int16_t* scratch, unsigned capacity)
+{
+    if (!playing || capacity < RING_SAMPLES) return;
+    retire();
+    if (!playing) return;
+    submit(0, nullptr, 0, 0);
+    playing = 0;
+    const unsigned first = contiguous_samples(read_position, queued);
+    memcpy(scratch, ring + read_position, first * sizeof(*ring));
+    memcpy(scratch + first, ring, (queued - first) * sizeof(*ring));
+    memcpy(ring, scratch, queued * sizeof(*ring));
+    memset(ring + queued, 0, (RING_SAMPLES - queued) * sizeof(*ring));
+    read_position = 0;
+    used = queued % RING_SAMPLES;
+}
+
+static void start_if_ready()
+{
+    if (playing || queued < 4096) return;
+    if (submit(0, &descriptor, 0, 0)) playing = 1;
+    else {
+        ++flash_pcm_faults[2];
+        reset_ring();
+    }
+}
+
+extern "C" void flash_pcm_resume()
+{
+    if (active) start_if_ready();
+}
+
 extern "C" void flash_pcm_write(const int16_t *samples,unsigned count){
     if(!active)return;retire();
     if (flash_pcm_bulk_buffers) {
@@ -96,13 +129,7 @@ extern "C" void flash_pcm_write(const int16_t *samples,unsigned count){
             if (samples[i]) ++flash_pcm_status[1];
         }
     }
-    if (!playing && queued >= 4096) {
-        if (submit(0, &descriptor, 0, 0)) playing = 1;
-        else {
-            ++flash_pcm_faults[2];
-            reset_ring();
-        }
-    }
+    start_if_ready();
 }
 extern "C" void flash_pcm_close(){
     if(active){stop_device();submit(0,nullptr,0,0);close_device();active=0;}

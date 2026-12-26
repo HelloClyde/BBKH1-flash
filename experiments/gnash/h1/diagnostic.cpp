@@ -39,6 +39,8 @@
 #include <vector>
 
 extern "C" {
+volatile uint32_t gnash_exit_dialog = 0; // hidden, waiting for release, native dialog
+volatile int gnash_exit_result = 0;
 volatile uint32_t flash_core_result[64] = {0x53544431, 1};
 // Largest intervals paired across both clocks, followed by cumulative TCU time.
 volatile std::uint32_t gnash_pacing_profile[6][5] = {};
@@ -204,6 +206,7 @@ extern uint32_t h1ns_heap_peak, h1ns_heap_live, h1ns_heap_integrity;
 extern uint32_t h1ns_log_size;
 extern char h1ns_log[];
 uint32_t h1ns_time_ms();
+std::size_t h1ns_sdk_heap_limit();
 void h1_cpp_finish();
 void h1ns_io_release();
 void h1ns_heap_release();
@@ -276,6 +279,13 @@ AggPathReserve<double, 64 * 2 + 64 / sizeof(double)> agg_vertex_reserve;
 AggPathReserve<double*, 64 * 2> agg_table_reserve;
 #endif
 constexpr int width = 480, height = 272;
+
+// One foreground movie owns the two surfaces for the duration of play().
+// Keep large contiguous allocations out of the same heap as SWF objects.
+alignas(64) std::uint32_t pixels[width * height]
+    __attribute__((section(".flash_workspace.pixels")));
+alignas(64) std::uint32_t previousPixels[width * height]
+    __attribute__((section(".flash_workspace.previous")));
 constexpr int pen_up = 8, pen_down = 11, pen_move = 12;
 constexpr unsigned input_limit = 64;
 
@@ -295,11 +305,10 @@ public:
 
     void sampled(std::uint32_t tick) { tick_ = tick; }
 
-    void capture()
+    void capture(std::uint32_t tick)
     {
         const auto spacing = gnash_work_keyboard_spacing;
         if (!spacing) return;
-        const auto tick = h1_raw_tick_80hz();
         if (tick - tick_ < spacing) return;
         sampled(tick);
         const bool trace = flash_core_result[50] != 0;
@@ -568,45 +577,14 @@ std::uint32_t lcdColor(std::uint32_t bgra)
     return bgra & visibleColorBits;
 }
 
+extern "C" unsigned flash_lcd_span(const std::uint32_t* pixels, std::uint32_t* previous,
+                                   volatile std::uint32_t* lcd, std::size_t count, unsigned first);
+
 bool updateLcdSpan(const std::uint32_t* pixels, std::uint32_t* previous,
                    volatile std::uint32_t* lcd, std::size_t count, bool first)
 {
     gnash_present_damage[0] += count;
-    if (first) {
-        for (std::size_t i = 0; i < count; ++i) {
-            previous[i] = pixels[i];
-            lcd[i] = lcdColor(pixels[i]);
-        }
-        return true;
-    }
-
-    bool changed = false;
-    for (std::size_t i = 0; i < count; i += 4) {
-        const std::uint32_t difference0 = pixels[i] ^ previous[i];
-        const std::uint32_t difference1 = pixels[i + 1] ^ previous[i + 1];
-        const std::uint32_t difference2 = pixels[i + 2] ^ previous[i + 2];
-        const std::uint32_t difference3 = pixels[i + 3] ^ previous[i + 3];
-        if (!((difference0 | difference1 | difference2 | difference3) & visibleColorBits)) continue;
-
-        changed = true;
-        if (difference0 & visibleColorBits) {
-            previous[i] = pixels[i];
-            lcd[i] = lcdColor(pixels[i]);
-        }
-        if (difference1 & visibleColorBits) {
-            previous[i + 1] = pixels[i + 1];
-            lcd[i + 1] = lcdColor(pixels[i + 1]);
-        }
-        if (difference2 & visibleColorBits) {
-            previous[i + 2] = pixels[i + 2];
-            lcd[i + 2] = lcdColor(pixels[i + 2]);
-        }
-        if (difference3 & visibleColorBits) {
-            previous[i + 3] = pixels[i + 3];
-            lcd[i + 3] = lcdColor(pixels[i + 3]);
-        }
-    }
-    return changed;
+    return flash_lcd_span(pixels, previous, lcd, count, first) != 0;
 }
 
 bool updateLcd(const std::uint32_t* pixels, std::uint32_t* previous,
@@ -685,6 +663,100 @@ template<class Function>
 Function gui(unsigned offset)
 {
     return reinterpret_cast<Function>(h1_runtime_entry(h1_runtime_table(H1_RUNTIME_GUI_TABLE_SLOT), offset));
+}
+
+void display_open()
+{
+    window_open = gui<int(*)()>(0x84c)() != 0;
+}
+
+void releaseDisplay()
+{
+    if (window_open) {
+        gui<void(*)()>(0x850)();
+        window_open = false;
+    }
+}
+
+void display_close()
+{
+    pc_stop();
+    releaseDisplay();
+}
+
+volatile std::uint32_t* openGameLcd()
+{
+    display_open();
+    uint16_t info[6] = {};
+    auto lcd = window_open ? gui<volatile uint32_t*(*)(uint16_t*, void*)>(0x8f4)(info, nullptr) : nullptr;
+    if (!lcd || info[1] != width || info[2] != height || info[3] != width * 4 || info[5] != 32)
+        throw std::runtime_error("H1 LCD format");
+    return lcd;
+}
+
+// Keep the opening press and the native dialog's closing press out of the
+// next input loop. H1 maps Escape/Back and Enter/Confirm to shared scans.
+void drainDialogKeys()
+{
+    const auto back = h1_game_key_code(H1_KEY_BACK);
+    const auto enter = h1_game_key_code(H1_KEY_ENTER);
+    const auto left = h1_game_key_code(H1_KEY_LEFT);
+    const auto right = h1_game_key_code(H1_KEY_RIGHT);
+    for (;;) {
+        h1_power_poll();
+        pc_now();
+        int event = -1, value = -1;
+        h1_event_fetch_raw(&event, &value);
+        if (event != -1 || value != -1) continue;
+        if (!h1_game_code_down(back) && !h1_game_code_down(enter) &&
+            !h1_game_code_down(left) && !h1_game_code_down(right)) return;
+    }
+}
+
+// The GUI and the direct game surface use different pixel formats. Give
+// the native dialog the paused frame as its background, eight rows at a time.
+void presentPausedFrame(bool halfSize)
+{
+    constexpr int rows = 8;
+    static_assert(height % rows == 0, "Complete LCD strips");
+    h1_u16 strip[rows * width];
+    for (int y = 0; y < height; y += rows) {
+        for (int row = 0; row < rows; ++row) {
+            const auto* src = pixels + (halfSize ? (y + row) / 2 * (width / 2) : (y + row) * width);
+            for (int x = 0; x < width; ++x) {
+                const auto rgb = src[halfSize ? x / 2 : x];
+                strip[row * width + x] = ((rgb >> 8) & 0xf800u) |
+                                         ((rgb >> 5) & 0x07e0u) | ((rgb >> 3) & 0x1fu);
+            }
+        }
+        h1_blit_rgb565(0, y, width, rows, strip);
+    }
+    h1_present_full_screen();
+}
+
+bool confirmExit(volatile std::uint32_t*& lcd, bool halfSize)
+{
+    // Only explicit confirmation exits. No, Back and unknown results resume.
+    constexpr char question[] = "\xcd\xcb\xb3\xf6\xd3\xce\xcf\xb7\xc2\xf0\xa3\xbf"; // 退出游戏吗？ (GBK)
+    gnash_exit_dialog = 1;
+    drainDialogKeys();
+    // While the game owns the LCD, the GUI can process a message box
+    // without displaying it. Hand the window back, keeping the RTC running.
+    releaseDisplay();
+    presentPausedFrame(halfSize);
+    gnash_exit_dialog = 2;
+    const int choice = h1_message_box(0, question, "FLASH", H1_MB_YES_NO_DEFAULT_NO);
+    gnash_exit_result = choice;
+    lcd = openGameLcd();
+    drainDialogKeys();
+    gnash_exit_dialog = 0;
+    if (choice == H1_MB_RESULT_YES) return true;
+
+    // The native GUI owns the screen during the modal call. Restore even
+    // unchanged pixels, since the following game frame may only draw a clip.
+    if (halfSize) updateLcdHalfSize(pixels, previousPixels, lcd, true);
+    else updateLcdSpan(pixels, previousPixels, lcd, width * height, true);
+    return false;
 }
 
 class LoadingScreen;
@@ -845,6 +917,12 @@ public:
         fineWasUsed_ = false;
     }
 
+    void excludePause(std::uint32_t startMs, std::uint32_t startRtc)
+    {
+        start_ += h1ns_time_ms() - startMs;
+        startRtc_ += pc_now() - startRtc;
+    }
+
     void startPlayback()
     {
         restart();
@@ -859,28 +937,10 @@ private:
     bool started_ = false;
 };
 
-void display_open()
-{
-    window_open = gui<int(*)()>(0x84c)() != 0;
-}
-
-void display_close()
-{
-    pc_stop();
-    if (window_open) {
-        gui<void(*)()>(0x850)();
-        window_open = false;
-    }
-}
-
 void play(const char* url, const char* nativePath, bool halfSize, bool audioEnabled)
 {
     using namespace gnash;
-    display_open();
-    uint16_t info[6] = {};
-    auto lcd = window_open ? gui<volatile uint32_t*(*)(uint16_t*, void*)>(0x8f4)(info, nullptr) : nullptr;
-    if (!lcd || info[1] != width || info[2] != height || info[3] != width * 4 || info[5] != 32)
-        throw std::runtime_error("H1 LCD format");
+    auto* lcd = openGameLcd();
     LoadingScreen loading(lcd);
     h1::gnash_raster_profile[h1::clock_available] = pc_start();
     const auto loadStarted = h1::rasterTicks();
@@ -902,6 +962,14 @@ void play(const char* url, const char* nativePath, bool halfSize, bool audioEnab
     auto definition = MovieFactory::makeMovie(origin, resources, nullptr, false);
     if (!definition) throw std::runtime_error("SWF open or header");
     loading.track(*definition);
+    // The SWF header reports the expanded length, including for CWS files.
+    // Decide before reading tags so all assets share the same loading policy.
+    if (definition->get_bytes_total() > h1ns_sdk_heap_limit() &&
+            dynamic_cast<SWFMovieDefinition*>(definition.get())) {
+        gnash_progressive_loading = true;
+        gnash_share_cws_assets = true;
+        gnash_defer_sprite_timelines = true;
+    }
     auto* progressive = gnash_progressive_loading
         ? dynamic_cast<SWFMovieDefinition*>(definition.get()) : nullptr;
     if (!(progressive ? progressive->startH1ProgressiveLoad() : definition->completeLoad())) {
@@ -914,10 +982,12 @@ void play(const char* url, const char* nativePath, bool halfSize, bool audioEnab
 
     const int outputScale = halfSize ? 2 : 1;
     const int renderWidth = width / outputScale, renderHeight = height / outputScale;
-    std::vector<uint32_t> pixels(renderWidth * renderHeight), previousPixels(pixels.size());
+    const std::size_t pixelCount = renderWidth * renderHeight;
+    // First presentation overwrites the entire shadow in either resolution.
+    std::fill_n(pixels, pixelCount, 0u);
     std::vector<uint32_t> auditBeforeDraw, auditCandidate;
     unsigned cacheAuditSequence = 0;
-    renderer->init_buffer(reinterpret_cast<unsigned char*>(pixels.data()), pixels.size() * 4,
+    renderer->init_buffer(reinterpret_cast<unsigned char*>(pixels), pixelCount * 4,
                           renderWidth, renderHeight, renderWidth * 4);
     const float film_width = definition->get_width_pixels(), film_height = definition->get_height_pixels();
     if (film_width <= 0 || film_height <= 0) throw std::runtime_error("SWF dimensions");
@@ -982,7 +1052,7 @@ void play(const char* url, const char* nativePath, bool halfSize, bool audioEnab
     keyIndex[H1_KEY_LEFT_ALT] = keyIndex[H1_KEY_LEFT];
     keyIndex[H1_KEY_RIGHT_ALT] = keyIndex[H1_KEY_RIGHT];
     bool pointer_down = false;
-    bool back = false;
+    const auto backScan = h1_game_key_code(H1_KEY_BACK);
     bool playbackInputReady = false;
     bool nativeLevelsValid = false;
     std::uint32_t nativeLevelsTick = 0;
@@ -991,7 +1061,8 @@ void play(const char* url, const char* nativePath, bool halfSize, bool audioEnab
     DirectionMotionProbe motionProbe;
     DirectionRepeat directionRepeat;
     KeyboardWorkSampler workKeyboard(scans, pressed, taps, keyCount);
-    while (!back && !h1_game_code_down(1)) {
+    while (true) {
+        bool back = h1_game_code_down(backScan);
         h1_power_poll();
         const uint32_t tick = h1_raw_tick_80hz();
         const auto input_rtc = tracePacing ? h1::rasterTicks() : 0;
@@ -1006,7 +1077,7 @@ void play(const char* url, const char* nativePath, bool halfSize, bool audioEnab
             ++flash_core_result[27];
             if (event == H1_EVENT_KEY_DOWN || event == H1_EVENT_KEY_UP) {
                 const bool down = event == H1_EVENT_KEY_DOWN;
-                if (down && value == H1_KEY_BACK) {
+                if (down && (value == H1_KEY_BACK || value == H1_KEY_ESCAPE)) {
                     back = true;
                     break;
                 }
@@ -1039,7 +1110,29 @@ void play(const char* url, const char* nativePath, bool halfSize, bool audioEnab
                 ++flash_core_result[pointer_down ? 32 : 33];
             }
         }
-        if (back) break;
+        if (back) {
+            const auto pausedMs = h1ns_time_ms();
+            const auto pausedRtc = pc_now();
+            h1::pauseAudio();
+            if (confirmExit(lcd, halfSize)) break;
+            clock.excludePause(pausedMs, pausedRtc);
+            h1::resumeAudio();
+            // Release only inputs already delivered to the movie. Dialog
+            // navigation must not be replayed as movement or a Flash click.
+            for (unsigned i = 0; i < keyCount; ++i) {
+                if (pressed[i] != key::INVALID) root.keyEvent(pressed[i], false);
+                pressed[i] = key::INVALID;
+                taps[i] = {};
+            }
+            if (pointer_down) root.mouseClick(false);
+            pointer_down = false;
+            directionRepeat = {};
+            nativeLevelsValid = playbackInputReady = false;
+            last_logic = last_changed = h1_raw_tick_80hz();
+            last_logic_rtc = last_changed_rtc = h1::rasterTicks();
+            redraw = true;
+            continue;
+        }
         // A tap queued before the first poll may belong to the file picker.
         playbackInputReady = true;
         const auto keyboardTick = h1_raw_tick_80hz();
@@ -1064,8 +1157,8 @@ void play(const char* url, const char* nativePath, bool halfSize, bool audioEnab
                 pressed[i] = keys[i].symbol != key::INVALID && h1_game_code_down(symbolScan)
                     ? keys[i].symbol : keys[i].flash;
             }
-            const bool measureMotion = tracePacing && down && !halfSize &&
-                motionProbe.begin(pressed[i], previousPixels.data());
+            const bool measureMotion = tracePacing && down && !halfSize && flash_core_result[8] &&
+                motionProbe.begin(pressed[i], previousPixels);
             changed |= root.keyEvent(pressed[i], down);
             if (measureMotion) motionProbe.dispatched();
             if (!down) pressed[i] = key::INVALID;
@@ -1188,7 +1281,7 @@ void play(const char* url, const char* nativePath, bool halfSize, bool audioEnab
                     }
                 }
                 if (auditDamage || auditCache) {
-                    auditBeforeDraw.assign(pixels.begin(), pixels.end());
+                    auditBeforeDraw.assign(pixels, pixels + pixelCount);
                 }
                 if (auditCache) cacheMode = optimizedFirst ? auditOnMode : 0;
                 const bool rootInvalidated = gnash_trace_slow_frame && root.getRootMovie().invalidated();
@@ -1205,8 +1298,8 @@ void play(const char* url, const char* nativePath, bool halfSize, bool audioEnab
                 }
                 if (auditCache) {
                     const auto firstTicks = h1::rasterTicks() - cacheDrawStart;
-                    auditCandidate.assign(pixels.begin(), pixels.end());
-                    std::copy(auditBeforeDraw.begin(), auditBeforeDraw.end(), pixels.begin());
+                    auditCandidate.assign(pixels, pixels + pixelCount);
+                    std::copy(auditBeforeDraw.begin(), auditBeforeDraw.end(), pixels);
                     cacheMode = optimizedFirst ? 0 : auditOnMode;
                     h1::serviceAudioDuringWork();
                     const auto secondStart = h1::rasterTicks();
@@ -1220,7 +1313,7 @@ void play(const char* url, const char* nativePath, bool halfSize, bool audioEnab
                     cacheAudit[7] += optimizedFirst;
                     unsigned different = 0;
                     unsigned maximumRgbError = 0, totalRgbError = 0, highErrorPixels = 0;
-                    for (std::size_t i = 0; i < pixels.size(); ++i) {
+                    for (std::size_t i = 0; i < pixelCount; ++i) {
                         if (pixels[i] != auditCandidate[i]) {
                             ++different;
                             if (trimAuditEvery && !gnash_opaque_trim_pixel_difference[0]) {
@@ -1260,7 +1353,7 @@ void play(const char* url, const char* nativePath, bool halfSize, bool audioEnab
                         ++cacheAudit[1];
                         cacheAudit[2] += different;
                         if (!optimizedFirst)
-                            std::copy(auditCandidate.begin(), auditCandidate.end(), pixels.begin());
+                            std::copy(auditCandidate.begin(), auditCandidate.end(), pixels);
                     }
                 }
                 if (tracePacing) {
@@ -1275,12 +1368,12 @@ void play(const char* url, const char* nativePath, bool halfSize, bool audioEnab
                 if (auditDamage) {
                     std::vector<geometry::Range2d<int>> optimizedClips;
                     if (damageAuditMode == 2) optimizedClips = renderer->outputClips();
-                    auditCandidate.assign(pixels.begin(), pixels.end());
-                    std::copy(auditBeforeDraw.begin(), auditBeforeDraw.end(), pixels.begin());
+                    auditCandidate.assign(pixels, pixels + pixelCount);
+                    std::copy(auditBeforeDraw.begin(), auditBeforeDraw.end(), pixels);
                     renderer->set_invalidated_regions(referenceRanges);
                     root.display();
                     unsigned different = 0, outside = 0, outsideVisible = 0;
-                    for (size_t i = 0; i < pixels.size(); ++i) {
+                    for (size_t i = 0; i < pixelCount; ++i) {
                         const auto changed = pixels[i] ^ auditCandidate[i];
                         if (changed) {
                             ++different;
@@ -1323,8 +1416,8 @@ void play(const char* url, const char* nativePath, bool halfSize, bool audioEnab
                     }
                 }
                 const bool updated = halfSize
-                    ? updateLcdHalfSize(pixels.data(), previousPixels.data(), lcd, first)
-                    : updateLcd(pixels.data(), previousPixels.data(), lcd, first,
+                    ? updateLcdHalfSize(pixels, previousPixels, lcd, first)
+                    : updateLcd(pixels, previousPixels, lcd, first,
                                 renderer->outputClips(), clipOutput, auditClips);
                 const auto presented = h1_raw_tick_80hz();
                 const auto presented_rtc = tracePacing ? h1::rasterTicks() : 0;
@@ -1357,7 +1450,7 @@ void play(const char* url, const char* nativePath, bool halfSize, bool audioEnab
                     gnash_render_cost_count = count + 1;
                 }
                 if (updated) {
-                    motionProbe.presented(previousPixels.data(), presented_rtc);
+                    motionProbe.presented(previousPixels, presented_rtc);
                     if (flash_core_result[17]) {
                         const auto gap = (presented - last_changed) * 25;
                         if (gap > flash_core_result[48]) flash_core_result[48] = gap;
@@ -1445,9 +1538,9 @@ extern "C" bool h1_agg_path_free(void* memory)
 }
 #endif
 
-extern "C" void flash_capture_keys_during_work()
+extern "C" void flash_capture_keys_during_work(std::uint32_t tick)
 {
-    if (playbackKeyboard) playbackKeyboard->capture();
+    if (playbackKeyboard) playbackKeyboard->capture(tick);
 }
 
 extern "C" void flash_sdl_idle() { h1_power_poll(); }

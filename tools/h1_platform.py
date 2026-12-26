@@ -23,7 +23,7 @@ def run(args,cwd=ROOT):
 
 
 def headers():
-    pin = "77da3fc964831e373ab98a46644f2766b6c867b1"
+    pin = "c3e72d49286d153b332aa94883df4fb5a9cd062c"
     if run(["git", "-C", SDK, "rev-parse", "HEAD"]).strip() != pin:
         raise ValueError("Initialize the pinned SDK submodule")
     inc=GEN/'include';(inc/'bits').mkdir(parents=True,exist_ok=True)

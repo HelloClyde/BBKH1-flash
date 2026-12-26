@@ -10,14 +10,14 @@ h1_bda_main:
     addiu $t0,$t0,%lo(__bss_start)
     lui $t1,%hi(__bss_end)
     addiu $t1,$t1,%lo(__bss_end)
+    /* Both BSS boundaries are 16-byte aligned. The stack is part of BSS. */
 1:
-    sltu $t2,$t0,$t1
-    beqz $t2,2f
-    nop
     sw $zero,0($t0)
-    b 1b
-    addiu $t0,$t0,4
-2:
+    sw $zero,4($t0)
+    sw $zero,8($t0)
+    addiu $t0,$t0,16
+    bne $t0,$t1,1b
+    sw $zero,-4($t0)
     move $t3,$sp
     lui $sp,%hi(__app_stack_top)
     addiu $sp,$sp,%lo(__app_stack_top)

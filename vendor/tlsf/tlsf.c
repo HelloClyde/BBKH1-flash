@@ -1158,6 +1158,22 @@ void* tlsf_memalign(tlsf_t tlsf, size_t align, size_t size)
 	control_t* control = tlsf_cast(control_t*, tlsf);
 	const size_t adjust = adjust_request_size(size, ALIGN_SIZE);
 
+#ifdef H1_TLSF_REUSE_ALIGNED_GAPS
+	/* The small bins have one exact size each. Try the head before adding
+	   split padding, so repeated VM allocations reuse their own freed slots. */
+	if (align == 8 && adjust && adjust < SMALL_BLOCK_SIZE)
+	{
+		const int sl = (int)(adjust / ALIGN_SIZE);
+		block_header_t* head = control->blocks[0][sl];
+		if (head != &control->block_null && ((tlsfptr_t)block_to_ptr(head) & 7) == 0)
+		{
+			remove_free_block(control, head, 0, sl);
+			block_mark_as_used(head);
+			return block_to_ptr(head);
+		}
+	}
+#endif
+
 	/*
 	** We must allocate an additional minimum block size bytes so that if
 	** our free block will leave an alignment gap which is smaller, we can

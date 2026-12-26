@@ -1,6 +1,7 @@
 /* Native H1 audio for Gnash. GPL-3.0-or-later. */
 #include "gnashconfig.h"
 #include "audio.h"
+#include "h1_time.h"
 #include "IOChannel.h"
 #include "AudioDecoder.h"
 #include "GnashException.h"
@@ -23,6 +24,8 @@
 extern "C" {
 int flash_pcm_open();
 void flash_pcm_close();
+void flash_pcm_pause(std::int16_t*, unsigned);
+void flash_pcm_resume();
 unsigned flash_pcm_writable();
 void flash_pcm_write(const std::int16_t*, unsigned);
 std::uint32_t h1ns_time_ms();
@@ -206,7 +209,13 @@ public:
             if (!_available) return false;
             activeAudio = this;
         }
-        const auto now = h1ns_time_ms();
+        return pumpAt(h1ns_time_ms());
+    }
+
+    void resetServiceClock() { _lastService = 0; }
+
+    bool pumpAt(std::uint32_t now)
+    {
         const auto gap = now - _lastService;
         if (gap < serviceIntervalMs) return false;
         if (_lastService && gap > gnash_audio_edge_profile[2])
@@ -303,20 +312,38 @@ void prepareStartupAudio(Audio& audio)
     audio.prepareStartup();
 }
 
-extern "C" void flash_capture_keys_during_work();
+extern "C" void flash_capture_keys_during_work(std::uint32_t tick);
 
 void serviceAudioDuringWork()
 {
-    if (activeAudio) activeAudio->pump();
-    flash_capture_keys_during_work();
+    // The VM calls this after every queued action. Use one firmware clock
+    // read for both deadlines, and sample again after a potentially long mix.
+    const auto tick = h1_raw_tick_80hz();
+    const bool mixed = activeAudio && activeAudio->pumpAt(tick * 25u);
+    flash_capture_keys_during_work(mixed ? h1_raw_tick_80hz() : tick);
 }
 
 void serviceAudioDuringEdges()
 {
-    flash_capture_keys_during_work();
+    const auto tick = h1_raw_tick_80hz();
+    flash_capture_keys_during_work(tick);
     if (!activeAudio || !gnash_service_audio_edges) return;
     ++gnash_audio_edge_profile[0];
-    if (activeAudio->pump()) ++gnash_audio_edge_profile[1];
+    if (activeAudio->pumpAt(tick * 25u)) ++gnash_audio_edge_profile[1];
+}
+
+void pauseAudio()
+{
+    static_assert(pcmMixSamples >= ringFrames, "PCM pause needs one ring of scratch");
+    flash_pcm_pause(pcmMixScratch.data(), pcmMixScratch.size());
+}
+
+void resumeAudio()
+{
+    if (!activeAudio) return;
+    activeAudio->resetServiceClock();
+    flash_pcm_resume();
+    activeAudio->pump();
 }
 
 void closeAudio()

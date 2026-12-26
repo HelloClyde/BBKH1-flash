@@ -36,5 +36,5 @@ void flash_native_begin(uint32_t* loader_stack){
 }
 void flash_native_report_error(void){
     if(flash_core_result[2])
-        h1_message_box(0,"FLASH could not run. Check A:\\\xd3\xa6\xd3\xc3\\\xca\xfd\xbe\xdd\\FLASH\\FONT.BIN and available memory.","FLASH",0);
+        h1_message_box(0,"FLASH could not run. Check A:\\\xd3\xa6\xd3\xc3\\\xca\xfd\xbe\xdd\\FLASH\\FONT.BIN and available memory.","FLASH",H1_MB_OK);
 }
