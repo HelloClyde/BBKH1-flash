@@ -13,7 +13,8 @@
     "file": "zlib-1.3.1.tar.gz",
     "directory": "zlib-1.3.1",
     "sha256": "9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23",
-    "url": "https://zlib.net/fossils/zlib-1.3.1.tar.gz"
+    "url": "https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.tar.gz",
+    "mirrors": ["https://zlib.net/fossils/zlib-1.3.1.tar.gz"]
   },
   {
     "file": "libpng-1.6.43.tar.gz",
@@ -45,6 +46,6 @@
   {
     "file": "libmad_0.16.5.orig.tar.xz",
     "sha256": "c262c2ffd1136313c45004cf90e3b71517cd01e23af1fd8a74b921a8a7c0fb4e",
-    "url": "https://archive.debian.org/debian/pool/main/libm/libmad/libmad_0.16.5.orig.tar.xz"
+    "url": "https://deb.debian.org/debian/pool/main/libm/libmad/libmad_0.16.5.orig.tar.xz"
   }
 ]

@@ -24,6 +24,10 @@ def fetch(item):
             try:
                 with urlopen(request, timeout=60) as response, temporary.open("wb") as output:
                     shutil.copyfileobj(response, output)
+                actual = digest(temporary)
+                if actual != item["sha256"]:
+                    failures.append(f"{url}: expected {item['sha256']}, received {actual}")
+                    continue
                 temporary.replace(path)
                 break
             except (URLError, TimeoutError) as error:
@@ -32,11 +36,14 @@ def fetch(item):
                 temporary.unlink(missing_ok=True)
         else:
             raise RuntimeError("\n".join(failures))
-    with path.open("rb") as data:
-        actual = hashlib.file_digest(data, "sha256").hexdigest()
-    if actual != item["sha256"]:
+    if digest(path) != item["sha256"]:
         raise ValueError(f"SHA-256 mismatch for {path}")
     return path
+
+
+def digest(path):
+    with path.open("rb") as data:
+        return hashlib.file_digest(data, "sha256").hexdigest()
 
 
 def unpack(archive, destination, checksum):
