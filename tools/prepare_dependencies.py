@@ -2,11 +2,12 @@
 import argparse
 import hashlib
 import json
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import shutil
 import tarfile
 from tempfile import TemporaryDirectory
 from urllib.request import Request, urlopen
+from urllib.error import URLError
 
 from h1_platform import DEPS, ROOT, headers
 
@@ -15,14 +16,22 @@ def fetch(item):
     path = ROOT / "build/downloads" / item["file"]
     path.parent.mkdir(parents=True, exist_ok=True)
     if not path.exists():
-        request = Request(item["url"], headers={"User-Agent": "BBKH1-flash build"})
         temporary = path.with_name(path.name + ".part")
-        try:
-            with urlopen(request, timeout=120) as response, temporary.open("wb") as output:
-                shutil.copyfileobj(response, output)
-            temporary.replace(path)
-        finally:
-            temporary.unlink(missing_ok=True)
+        failures = []
+        for url in (item["url"], *item.get("mirrors", ())):
+            print(f"Downloading {item['file']} from {url}", flush=True)
+            request = Request(url, headers={"User-Agent": "BBKH1-flash build"})
+            try:
+                with urlopen(request, timeout=60) as response, temporary.open("wb") as output:
+                    shutil.copyfileobj(response, output)
+                temporary.replace(path)
+                break
+            except (URLError, TimeoutError) as error:
+                failures.append(f"{url}: {error}")
+            finally:
+                temporary.unlink(missing_ok=True)
+        else:
+            raise RuntimeError("\n".join(failures))
     with path.open("rb") as data:
         actual = hashlib.file_digest(data, "sha256").hexdigest()
     if actual != item["sha256"]:
@@ -40,7 +49,10 @@ def unpack(archive, destination, checksum):
     with TemporaryDirectory(dir=destination.parent) as temporary:
         root = Path(temporary)
         with tarfile.open(archive) as source:
-            source.extractall(root, filter="data")
+            if destination.name == "gcc-15.2.0":
+                source.extractall(root, members=(member for member in source if runtime_file(member)), filter="data")
+            else:
+                source.extractall(root, filter="data")
         folders = list(root.iterdir())
         if len(folders) != 1 or not folders[0].is_dir():
             raise ValueError(f"Expected one source root in {archive}")
@@ -49,6 +61,16 @@ def unpack(archive, destination, checksum):
             port_musl(src)
         (src / marker.name).write_text(checksum + "\n")
         src.replace(destination)
+
+
+def runtime_file(member):
+    relative = PurePosixPath(member.name).parts[1:]
+    if not relative or not member.isfile():
+        return False
+    return (len(relative) == 1 or relative[0] in
+            ("libstdc++-v3", "config", "include", "libgcc", "libbacktrace", "libiberty") or
+            "/".join(relative) in ("gcc/BASE-VER", "gcc/DATESTAMP", "gcc/DEV-PHASE", "gcc/REVISION",
+                                   "contrib/relpath.sh"))
 
 
 def port_musl(source):
@@ -78,7 +100,8 @@ def main():
             unpack(archive, DEPS / item["directory"], item["sha256"])
     if args.gcc_source:
         pin = json.loads((ROOT / "vendor/gcc-libstdcxx-upstream.json").read_text(encoding="utf-8"))
-        item = {**pin, "file": "gcc-15.2.0.tar.xz"}
+        item = {**pin, "file": "gcc-15.2.0.tar.xz",
+                "mirrors": ["https://ftp.gnu.org/gnu/gcc/gcc-15.2.0/gcc-15.2.0.tar.xz"]}
         unpack(fetch(item), DEPS / "gcc-15.2.0", item["sha256"])
     headers()
 
