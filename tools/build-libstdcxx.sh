@@ -4,8 +4,8 @@ set -euo pipefail
 root=$1
 output="$root/build/libstdcxx"
 src="$root/build/deps/gcc-15.2.0/libstdc++-v3"
-toolchain=$(cygpath -u "${H1_GNU_BIN:-$root/.tools/toolchain/bin}")
-export PATH="$toolchain:/usr/bin:/ucrt64/bin:$PATH"
+toolchain=$(/usr/bin/cygpath -u "${H1_GNU_BIN:-$root/.tools/toolchain/bin}")
+export PATH="/usr/bin:/ucrt64/bin:$toolchain:$PATH"
 export H1_LIBC=musl CONFIG_SHELL=/usr/bin/bash
 export CC=mipsel-none-elf-gcc CXX=mipsel-none-elf-g++ AR=mipsel-none-elf-ar RANLIB=mipsel-none-elf-ranlib
 export AS=mipsel-none-elf-as LD=mipsel-none-elf-ld NM=mipsel-none-elf-nm
@@ -17,8 +17,6 @@ export ac_cv_func_fcntl=no ac_cv_func_getexecname=no lt_cv_dlopen=no
 export ac_cv_func_shl_load=no ac_cv_lib_dld_shl_load=no ac_cv_func_dlopen=no
 export ac_cv_lib_dl_dlopen=no ac_cv_lib_svld_dlopen=no ac_cv_lib_dld_dld_link=no
 
-mkdir -p "$output"
-cd "$output"
 if [[ ! -f Makefile ]]; then
     "$src/configure" --cache-file=config.cache --host=mipsel-none-elf --build=x86_64-w64-mingw32 \
         --prefix="$output/install" --disable-multilib --disable-shared --disable-nls --disable-symvers \

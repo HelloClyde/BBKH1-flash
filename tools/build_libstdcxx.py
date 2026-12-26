@@ -22,6 +22,8 @@ def main():
     bash = os.environ.get("H1_MSYS_BASH") or shutil.which("bash.exe")
     if not bash:
         raise ValueError("Set H1_MSYS_BASH to the MSYS2 usr/bin/bash.exe")
+    output = ROOT / "build/libstdcxx"
+    output.mkdir(parents=True, exist_ok=True)
     drive = None
     path = ROOT.as_posix()
     try:
@@ -33,7 +35,7 @@ def main():
             path = drive + "/"
         msys_path = "/" + path[0].lower() + path[2:].rstrip("/")
         subprocess.run([bash, "--noprofile", "--norc", msys_path + "/tools/build-libstdcxx.sh",
-                        msys_path], check=True)
+                        msys_path], cwd=path.rstrip("/") + "/build/libstdcxx", check=True)
     finally:
         if drive:
             mappings = subprocess.check_output(["subst"], text=True).splitlines()
