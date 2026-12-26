@@ -76,7 +76,7 @@ def runtime_file(member):
 def port_musl(source):
     path = source / "src/internal/locale_impl.h"
     text = path.read_text(encoding="utf-8")
-    original = "#define CURRENT_LOCALE (__pthread_self()->locale)\n#define CURRENT_UTF8 (!!__pthread_self()->locale->cat[LC_CTYPE])"
+    original = "#define CURRENT_LOCALE (__pthread_self()->locale)\n\n#define CURRENT_UTF8 (!!__pthread_self()->locale->cat[LC_CTYPE])"
     if text.count(original) != 1:
         raise ValueError("Unexpected musl locale definitions")
     replacement = """#ifdef H1_GLOBAL_LOCALE
@@ -85,7 +85,7 @@ extern locale_t h1_global_locale;
 #define CURRENT_LOCALE h1_global_locale
 #define CURRENT_UTF8 (!!h1_global_locale->cat[LC_CTYPE])
 #else
-""" + original + "\n#endif"
+""" + original.replace("\n\n", "\n") + "\n#endif"
     path.write_text(text.replace(original, replacement), encoding="utf-8")
 
 

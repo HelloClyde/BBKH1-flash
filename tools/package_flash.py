@@ -21,6 +21,7 @@ def main():
     standalone.write_bytes(bda.read_bytes())
     archive = out / "FLASH-H1.zip"
     with ZipFile(archive, "w", compression=ZIP_DEFLATED) as zip_file:
+        zip_file.writestr("FLASH/", b"")
         zip_file.write(standalone, "应用/程序/FLASH.bda")
         zip_file.write(ROOT / "assets/FONT.BIN", "应用/数据/FLASH/FONT.BIN")
         zip_file.write(ROOT / "LICENSE", "LICENSE")
