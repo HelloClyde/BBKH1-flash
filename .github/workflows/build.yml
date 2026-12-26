@@ -1,0 +1,45 @@
+name: Build FLASH for H1
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: true
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: msys2/setup-msys2@v2
+        id: msys2
+        with:
+          msystem: UCRT64
+          install: make mingw-w64-ucrt-x86_64-gcc
+      - name: Build and validate
+        shell: pwsh
+        env:
+          MSYS2_LOCATION: ${{ steps.msys2.outputs.msys2-location }}
+        run: |
+          $env:H1_MSYS_BASH = Join-Path $env:MSYS2_LOCATION 'usr/bin/bash.exe'
+          python -m pip install -r requirements.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./build.ps1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: FLASH-H1
+          if-no-files-found: error
+          path: |
+            dist/FLASH.bda
+            dist/FLASH-H1.zip
+            dist/SHA256SUMS.txt

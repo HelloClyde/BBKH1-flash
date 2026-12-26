@@ -1,0 +1,14 @@
+/.tools/
+/build/
+/dist/
+__pycache__/
+*.py[cod]
+*.bda
+*.swf
+*.sav
+*.nand
+*.log
+*.elf
+*.map
+*.o
+*.a

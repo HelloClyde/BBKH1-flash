@@ -1,0 +1,18 @@
+{
+  "version": "15.2.0",
+  "url": "https://gcc.gnu.org/pub/gcc/releases/gcc-15.2.0/gcc-15.2.0.tar.xz",
+  "checksums_url": "https://gcc.gnu.org/pub/gcc/releases/gcc-15.2.0/sha512.sum",
+  "sha512": "89047a2e07bd9da265b507b516ed3635adb17491c7f4f67cf090f0bd5b3fc7f2ee6e4cc4008beef7ca884b6b71dffe2bb652b21f01a702e17b468cca2d10b2de",
+  "sha256": "438fd996826b0c82485a29da03a72d71d6e3541a83ec702df4271f6fe025d24e",
+  "components": [
+    "libstdc++-v3",
+    "libgcc",
+    "libiberty demangler",
+    "libbacktrace configure helpers",
+    "config",
+    "include",
+    "top-level support files",
+    "gcc version files",
+    "contrib/relpath.sh"
+  ]
+}

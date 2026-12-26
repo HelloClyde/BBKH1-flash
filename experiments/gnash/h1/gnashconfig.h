@@ -1,0 +1,31 @@
+/* Configuration for the H1 AVM1/AGG experiment. */
+#pragma once
+
+#define HAVE_STDINT_H 1
+#define HAVE_INTTYPES_H 1
+#define HAVE_UNISTD_H 1
+#define HAVE_SYS_TYPES_H 1
+#define HAVE_SYS_STAT_H 1
+#define HAVE_SYS_TIME_H 1
+#define HAVE_FCNTL_H 1
+#define HAVE_ZLIB_H 1
+#define HAVE_JPEGLIB_H 1
+#define HAVE_PNG_H 1
+#define USE_PNG 1
+#define USE_SOUND 1
+#define RENDERER_AGG 1
+#define PIXELFORMAT_RGB565 1
+#define PIXELFORMAT_BGRA32 1
+#define PACKAGE "gnash"
+#define PACKAGE_NAME "Gnash"
+#define PACKAGE_VERSION "0.8.11dev"
+#define VERSION PACKAGE_VERSION
+#define DEFAULT_FLASH_MAJOR_VERSION "10"
+#define DEFAULT_FLASH_MINOR_VERSION "1"
+#define DEFAULT_FLASH_REV_NUMBER "999"
+#define DEFAULT_FLASH_PLATFORM_ID "H1"
+#define DEFAULT_FLASH_SYSTEM_OS "H1"
+#define DEFAULT_SOL_SAFEDIR "/FLASH"
+#define SYSCONFDIR "/FLASH"
+#define DATADIR "/FLASH"
+#define PLUGINSDIR "/FLASH"

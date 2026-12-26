@@ -1,0 +1,46 @@
+[
+  {
+    "file": "musl-1.2.5.tar.gz",
+    "directory": "musl-1.2.5",
+    "sha256": "a9a118bbe84d8764da0ea0d28b3ab3fae8477fc7e4085d90102b8596fc7c75e4",
+    "url": "https://musl.libc.org/releases/musl-1.2.5.tar.gz"
+  },
+  {
+    "file": "zlib-1.3.1.tar.gz",
+    "directory": "zlib-1.3.1",
+    "sha256": "9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23",
+    "url": "https://zlib.net/fossils/zlib-1.3.1.tar.gz"
+  },
+  {
+    "file": "libpng-1.6.43.tar.gz",
+    "directory": "libpng-1.6.43",
+    "sha256": "fecc95b46cf05e8e3fc8a414750e0ba5aad00d89e9fdf175e94ff041caf1a03a",
+    "url": "https://codeload.github.com/pnggroup/libpng/tar.gz/refs/tags/v1.6.43"
+  },
+  {
+    "file": "jpeg-9f.tar.gz",
+    "directory": "jpeg-9f",
+    "sha256": "04705c110cb2469caa79fb71fba3d7bf834914706e9641a4589485c1f832565b",
+    "url": "https://www.ijg.org/files/jpegsrc.v9f.tar.gz"
+  },
+  {
+    "file": "gnash_0.8.11~git20160608.orig.tar.xz",
+    "sha256": "6a0bc1c900162da11d093a8f6f08419b7cb01a21c8fd75e2c3a2270816383673",
+    "url": "https://archive.debian.org/debian/pool/main/g/gnash/gnash_0.8.11~git20160608.orig.tar.xz"
+  },
+  {
+    "file": "agg_2.5+dfsg1.orig.tar.gz",
+    "sha256": "85490909fba93bae78d384adb8e7ec742996f33d25486ea0b28a8713fb90a31f",
+    "url": "https://archive.debian.org/debian/pool/main/a/agg/agg_2.5+dfsg1.orig.tar.gz"
+  },
+  {
+    "file": "deps/libboost1.62-dev_1.62.0+dfsg-4_amd64.deb",
+    "sha256": "3e060d5098adbbdab38eb48fbec5de0c48d3f721c906b06b12fa15f56dbf89f5",
+    "url": "https://archive.debian.org/debian/pool/main/b/boost1.62/libboost1.62-dev_1.62.0+dfsg-4_amd64.deb"
+  },
+  {
+    "file": "libmad_0.16.5.orig.tar.xz",
+    "sha256": "c262c2ffd1136313c45004cf90e3b71517cd01e23af1fd8a74b921a8a7c0fb4e",
+    "url": "https://archive.debian.org/debian/pool/main/libm/libmad/libmad_0.16.5.orig.tar.xz"
+  }
+]
